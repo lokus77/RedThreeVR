@@ -38,6 +38,9 @@ noentry 8003c194
 hle     ViewportAspect
 hle     CullingVolume
 
+# The game in Spanish (setting game_language; hle_game_glre64.cpp): the USA disc has its texts
+hle     SetLanguage
+
 # Wide culling: more objects in view give some draws more than 8 texgens; the SDK's
 # GXSetTexCoordGen2 then jumped through a table entry past its 8 (src/runtime/hle_game_glre64.cpp)
 hle     GXSetTexCoordGen2

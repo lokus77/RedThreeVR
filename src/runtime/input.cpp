@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "gyro.h"
+#include "gfx/xr.h"
 #include "hw/gx_fifo.h"
 #include "hotkeys.h"
 #include "runtime.h"
@@ -735,6 +736,9 @@ void poll() {
         for (int i = 0; i < PAD_CHANMAX; i++)
             if (auto& e = st[i]; e.err == PAD_ERR_NONE) {
                 mainStickToGame(float(e.stickX) / 127.f, float(e.stickY) / 127.f, e.stickX, e.stickY);
+                // Invert Y (settings invert_y): the game dives with the stick up, like a plane's;
+                // flipped only while it pitches a craft, so menus and walking keep up = up / forward
+                if (settings::get().invertY && stickPitches(i)) e.stickY = s8(std::clamp(-int(e.stickY), -127, 127));
                 cStickToGame(float(e.substickX) / 127.f, float(e.substickY) / 127.f, e.substickX, e.substickY);
                 curvePort(e, i);
             }
@@ -795,8 +799,10 @@ void poll() {
         st[0].button |= u16(scripted);
         if (scripted & kTrigL) st[0].triggerLeft = trigL;
         if (scripted & kTrigR) st[0].triggerRight = trigR;
-        if (scripted & kStickUp) st[0].stickY = 127;
-        if (scripted & kStickDown) st[0].stickY = -127;
+        // (a scripted stick stands for a thumb on it: Invert Y applies as in shape)
+        const bool flipY = settings::get().invertY && stickPitches(0);
+        if (scripted & kStickUp) st[0].stickY = flipY ? -127 : 127;
+        if (scripted & kStickDown) st[0].stickY = flipY ? 127 : -127;
         if (scripted & kStickLeft) st[0].stickX = -127;
         if (scripted & kStickRight) st[0].stickX = 127;
         if (scripted & kCUp) st[0].substickY = 127;
@@ -815,6 +821,19 @@ void poll() {
         st[1].stickY = (b2 & kStickDown) ? -127 : (b2 & kStickUp) ? 127 : 0;
         st[1].substickX = st[1].substickY = 0;
         st[1].triggerLeft = st[1].triggerRight = 0;
+    }
+    // VR: the Touch controllers rumble while the game runs port 1's motor (it pulses it for the strength)
+    if (s_rumbleWant[0] == PAD_MOTOR_RUMBLE && xr::active()) xr::haptic(0.6f, 0.05f);
+    // In flight Y (the targeting computer, shown while held) toggles: a press turns it on, the
+    // next one off (setting targeting_toggle)
+    if (settings::get().targetingToggle) {
+        static bool yWas = false, yOn = false;
+        const bool flying = gyro::flying() && st[0].err == PAD_ERR_NONE;
+        const bool y = flying && (st[0].button & PAD_BUTTON_Y);
+        if (!flying) yOn = false;
+        else if (y && !yWas) yOn = !yOn;
+        yWas = y;
+        if (flying) st[0].button = u16(yOn ? st[0].button | PAD_BUTTON_Y : st[0].button & ~PAD_BUTTON_Y);
     }
     static const bool padLog = envFlag("R2_PAD_LOG");
     if (padLog && s_vblank % 30 == 0) {

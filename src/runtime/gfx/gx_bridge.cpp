@@ -12,6 +12,7 @@
 //   * EFB copies: source rect, destination size/format/address; display copies end the frame
 // Display lists are inlined by the CP model (hw/gx_fifo.cpp), so CALL_DL never arrives here.
 #include "gx_bridge.h"
+#include "gfx/xr.h"
 
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -322,10 +323,36 @@ void gpSync() {
     if (s_gxThread && s_inFrame) fifo::drain();
 }
 
+// VR stereo: each frame's eye views (gfx/xr.cpp), before its first draw
+bool s_stereoSent = false;
+void sendStereoViews() {
+    if (!xr::stereo()) return;
+    float views[2][16];
+    const bool on = xr::frameViews(views);
+    if (!on && !s_stereoSent) return;
+    s_stereoSent = on;
+    aur(GX_AURORA_SET_STEREO_VIEWS);
+    fifo::write_u8(on ? 1 : 0);
+    if (on)
+        for (auto& eye : views)
+            for (float v : eye) fifo::write_f32(v);
+}
+
+void ensureFrame();
+
+}  // namespace
+
+void resendStereoViews() {
+    if (s_inFrame) sendStereoViews();
+}
+
+namespace {
+
 void ensureFrame() {
     if (s_inFrame) return;
     pollEvents();
     s_inFrame = aurora_begin_frame();
+    if (s_inFrame) sendStereoViews();
     if (s_inFrame && s_testClear) {
         aur(GX_AURORA_CLEAR);
         fifo::write_u8(0x0F);  // whole target, color, alpha, depth
@@ -811,6 +838,21 @@ void textureIdentity(u32 addr, u32 image0, bool mips, u32 levels, const u8* host
     version = t.version;
 }
 
+// Rebel Strike's own dither (setting game_dither): some materials, the skies above all, add a 4x4
+// RGBA8 pattern of 0 / 128 / 255 in screen space, a texel for each pixel of 640x480. At higher
+// resolutions and in a headset it shows as a grid. Off: the pattern's average (128) everywhere,
+// which leaves the picture's brightness as it was.
+alignas(32) const auto s_flatDither = [] {
+    std::array<u8, 64> a;
+    a.fill(0x80);
+    return a;
+}();
+bool ditherPattern(u32 addr, u32 fmt, u32 w, u32 h) {
+    if (fmt != 6 || w != 4 || h != 4 || s_copyDests.count(addr)) return false;
+    const u8* p = physPtr(addr, 64);
+    return p && XXH64(p, 64, 0) == 0xC9272F04D7B64BD6ull;
+}
+
 void prepareTextures() {
     for (u32 m = 0; m < 8; m++) {
         TexMap& t = s_tex[m];
@@ -938,6 +980,8 @@ void prepareTextures() {
                 }
             }
         }
+        const bool flat = !grab && !settings::get().gameDither && ditherPattern(addr, fmt, w, h);
+        if (flat) host = const_cast<u8*>(s_flatDither.data());
         aur(GX_AURORA_LOAD_TEXOBJ);
         fifo::write_u8(u8(m));
         fifo::write_u64(reinterpret_cast<u64>(host));
@@ -948,7 +992,9 @@ void prepareTextures() {
         fifo::write_u8(mips ? 1 : 0);
         u32 id, version;
         const u32 levels = mips ? ((mode1 >> 8) & 0xFF) / 16 + 1 : 1;
-        textureIdentity(addr, image0, mips, levels, host, id, version);
+        static const u32 flatId = s_nextTexId++;
+        if (flat) id = flatId, version = 1;
+        else textureIdentity(addr, image0, mips, levels, host, id, version);
         if (grab) id = version = 0;  // a render target: Aurora resolves the copy
         fifo::write_u32(id);
         fifo::write_u32(version);
@@ -1288,6 +1334,26 @@ void sendViewport() {
     for (u32 w : vp) fifo::write_u32(w);
 }
 
+// VR: the pause screen comes in two bands, the whole of it drawn twice and for the lower one moved
+// up by 226 lines (the box offset). In stereo that is a shift of the eye's picture, not of things in
+// the game's frame (GX_AURORA_SET_STEREO_BAND).
+void sendStereoBand() {
+    if (!xr::stereo()) return;
+    static float s_sent[3] = {0.f, 0.f, 0.f};
+    float band[3] = {0.f, 0.f, 0.f};
+    if (s_boxOffY > 8) {
+        const AxisMap m = axisMap(1);
+        const float usual = legacyBoxBias() ? 2.f : 0.f;  // (every frame has it)
+        band[0] = float(s_boxOffY) - usual;
+        band[1] = asFloat(s_xfVp[4]) - m.origin - usual;
+        band[2] = m.b;
+    }
+    if (!memcmp(band, s_sent, sizeof band)) return;
+    memcpy(s_sent, band, sizeof band);
+    aur(GX_AURORA_SET_STEREO_BAND);
+    for (float v : band) fifo::write_f32(v);
+}
+
 // shiftX: orthographic draws moved by that much (NDC); mirror: orthographic draws reflected
 // about x = axis (NDC): x' = 2 axis - x.
 void sendProjection(float shiftX = 0.f, bool mirror = false, float axis = 0.f) {
@@ -1321,6 +1387,7 @@ void sendProjection(float shiftX = 0.f, bool mirror = false, float axis = 0.f) {
     if (s_dump)
         fprintf(s_dump, "  SENT projection %g %g %g %g %g %g type %u\n", asFloat(pr[0]), asFloat(pr[1]), asFloat(pr[2]),
                 asFloat(pr[3]), asFloat(pr[4]), asFloat(pr[5]), pr[6]);
+    sendStereoBand();
     fifo::write_u8(0x10);
     fifo::write_u32((6u << 16) | 0x1020);
     for (u32 w : pr) fifo::write_u32(w);
@@ -3409,7 +3476,11 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
     // pipelines are neither derived from the cached shaders nor built from their stored rows
     // (patch 0028) - Aurora's own default is on, and applyDisplaySettings below comes too late.
     AuroraSetUberShaders(uberShaderMode());
+    // OpenXR (--xr / R2_XR=1): the headset's adapter, on D3D12 (gfx/xr.cpp)
+    const bool xrWanted = xr::preinit(argc, argv);
+    if (xrWanted) cfg.desiredBackend = BACKEND_D3D12;
     const AuroraInfo info = aurora_initialize(argc, argv, &cfg);
+    if (xrWanted) xr::start();
     if (background) {
         if (SDL_Window* w = aurora_get_window()) {
             if (void* hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(w), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr))

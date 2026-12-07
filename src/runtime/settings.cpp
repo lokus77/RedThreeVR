@@ -79,6 +79,23 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "volume") s.volume = n < 0 ? 0 : n > 100 ? 100 : n;
     else if (key == "background_audio") s.backgroundAudio = parseBool(value);
     else if (key == "check_updates") s.checkUpdates = parseBool(value);
+    else if (key == "xr_world_scale") s.xrWorldScale = std::clamp(float(atof(value.c_str())), 0.05f, 1000.f);
+    else if (key == "xr_hud_distance") s.xrHudDistance = std::clamp(float(atof(value.c_str())), 0.5f, 1000.f);
+    else if (key == "language") s.language = value == "es" ? 1 : 0;
+    else if (key == "game_language") s.gameLanguage = value == "es" ? 1 : 0;
+    else if (key == "xr_resolution") {
+        // (a scale, as the first test build wrote it: 4.5 = 2160 lines)
+        const double v = atof(value.c_str());
+        s.xrResolution = v > 0.0 && v < 10.0 ? int(v * 480.0 + 0.5) : std::clamp(n, -1, 4096);
+    }
+    else if (key == "xr_refresh_rate") s.xrRefreshRate = std::clamp(n, 0, 240);
+    else if (key == "xr_stereo") s.xrStereo = parseBool(value);
+    else if (key == "vr") s.vr = parseBool(value);
+    else if (key == "xr_view_range") s.xrViewRange = std::clamp(n, 1, 12);
+    else if (key == "xr_screen_width") s.xrScreenWidth = std::clamp(float(atof(value.c_str())), 0.5f, 20.f);
+    else if (key == "xr_screen_depth") s.xrScreenDepth = std::clamp(float(atof(value.c_str())), 0.f, 5000.f);
+    else if (key == "xr_camera_forward") s.xrCameraForward = std::clamp(float(atof(value.c_str())), -200.f, 200.f);
+    else if (key == "audio_buffer") s.audioBuffer = std::clamp(n, 0, 2);
     else if (key == "speakers") {
         for (int i = 0; i < int(Speakers::Count); i++)
             if (value == speakersName(Speakers(i))) s.speakers = Speakers(i);
@@ -121,9 +138,11 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "gyro") { if (n >= 0 && n < int(GyroMode::Count)) s.gyroMode = GyroMode(n); }
     else if (key == "gyro_button") s.gyroButton = value;
     else if (key == "bumper_clicks") s.bumperClicks = parseBool(value);
+    else if (key == "invert_y") s.invertY = parseBool(value);
     else if (key == "gyro_speed_x") s.gyroSpeedX = std::clamp(n, kGyroSpeedMin, kGyroSpeedMax);
     else if (key == "gyro_speed_y") s.gyroSpeedY = std::clamp(n, kGyroSpeedMin, kGyroSpeedMax);
     else if (key == "gyro_invert_y") s.gyroInvertY = parseBool(value);
+    else if (key == "targeting_toggle") s.targetingToggle = parseBool(value);
     else if (key == "state_slot") s.stateSlot = n < 1 ? 1 : n > 8 ? 8 : n;
     else {
         for (int a = 0; a < HkCount; a++) {
@@ -218,6 +237,8 @@ void load() {
         }
     }
     logf("config", "settings: %s", summary().c_str());
+    // R2_SAVE_SETTINGS=1: settings.ini written at once (a release's default one, from a fresh user folder)
+    if (const char* w = getenv("R2_SAVE_SETTINGS"); w && atoi(w)) save();
 }
 
 // every setting on one line, for the session log
@@ -228,11 +249,11 @@ std::string summary() {
              "disc_path=%s launcher=%d check_updates=%d fullscreen=%d resolution=%s msaa=%d anisotropy=%d aspect=%s fps=%d ubershaders=%d precompile_shaders=%d full_cpu_speed=%d hud_edges=%d glow_occlusion=%d tile_menus=%d game_dither=%d "
              "show_fps=%d volume=%d background_audio=%d speakers=%s skip_logos=%d skip_cutscenes=%d fast_disc=%d invincible=%d "
              "infinite_lives=%d infinite_ammo=%d perfect_stats=%d all_craft=%d custom_textures=%d prefetch_textures=%d "
-             "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d state_slot=%d achievements=%d ra_user=%s ra_notifications=%d ra_encore=%d passcodes=%llX/%llX",
+             "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d invert_y=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d state_slot=%d achievements=%d ra_user=%s ra_notifications=%d ra_encore=%d passcodes=%llX/%llX",
              s.discPath.empty() ? "-" : s.discPath.c_str(), s.launcher, s.checkUpdates, s.fullscreen, resolutionName(s.resolution), s.msaa, s.anisotropy, aspectName(s.aspect), s.fps, s.ubershaders, s.precompileShaders, s.fullCpuSpeed, s.hudEdges, s.glowOcclusion,
              s.tileMenus, s.gameDither, s.showFps, s.volume, s.backgroundAudio, speakersName(s.speakers), s.skipLogos, s.skipCutscenes,
              s.fastDisc, s.invincible, s.infiniteLives, s.infiniteAmmo, s.perfectStats, s.allCraft, s.customTextures,
-             s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(), buttonPromptsName(s.buttonPrompts), s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity, s.bumperClicks, gyroModeName(s.gyroMode),
+             s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(), buttonPromptsName(s.buttonPrompts), s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity, s.bumperClicks, s.invertY, gyroModeName(s.gyroMode),
              s.gyroButton.c_str(), s.gyroSpeedX, s.gyroSpeedY, s.gyroInvertY, s.stateSlot, s.achievements, s.raUser.empty() ? "-" : s.raUser.c_str(),
              s.raNotifications, s.raEncore, (unsigned long long)s.passcodes, (unsigned long long)s.passcodesSet);
     return b;
@@ -283,8 +304,34 @@ void save() {
     fprintf(f, "background_audio=%d\n", s.backgroundAudio);
     fprintf(f, "# ask GitHub for a newer release at start (the menu offers to install it)\n");
     fprintf(f, "check_updates=%d\n", s.checkUpdates);
+    fprintf(f, "# VR (--xr) stereo 3D: game units per metre (more: stronger depth) and the eyes' distance ahead of the\n");
+    fprintf(f, "# game's camera in metres; in the headset: hold the right grip and move the right thumbstick\n");
+    fprintf(f, "xr_world_scale=%g\n", s.xrWorldScale);
+    fprintf(f, "xr_camera_forward=%g\n", s.xrCameraForward);
+    fprintf(f, "# VR: depth of the 3D screen (hangar, cinematics); in the headset: right grip + right thumbstick left/right\n");
+    fprintf(f, "xr_screen_depth=%g\n", s.xrScreenDepth);
+    fprintf(f, "# VR: in flight, the HUD's distance ahead of the camera (game units; more: farther)\n");
+    fprintf(f, "xr_hud_distance=%g\n", s.xrHudDistance);
+    fprintf(f, "# VR: start in the headset (OpenXR), as with --xr (--no-xr: on the monitor anyway)\n");
+    fprintf(f, "vr=%d\n", s.vr);
+    fprintf(f, "# VR: the headset's refresh rate (0: the runtime's own; 72, 80, 90, 120 Hz); the game keeps its own fps\n");
+    fprintf(f, "xr_refresh_rate=%d\n", s.xrRefreshRate);
+    fprintf(f, "# VR: the game's resolution in the headset, lines per eye (0: the internal resolution, -1: the headset's own; 1728..3200)\n");
+    fprintf(f, "xr_resolution=%d\n", s.xrResolution);
+    fprintf(f, "# the menu's language: en (English) or es (Spanish)\n");
+    fprintf(f, "language=%s\n", s.language == 1 ? "es" : "en");
+    fprintf(f, "# the game's texts and subtitles: en, or es (both are on the USA disc; the voices are English)\n");
+    fprintf(f, "game_language=%s\n", s.gameLanguage == 1 ? "es" : "en");
+    fprintf(f, "# VR: stereo 3D in flight (0: a flat virtual screen all the time)\n");
+    fprintf(f, "xr_stereo=%d\n", s.xrStereo);
+    fprintf(f, "# VR: in flight, how far round the game's view the world is drawn (times; more: no ground missing)\n");
+    fprintf(f, "xr_view_range=%d\n", s.xrViewRange);
+    fprintf(f, "# VR: the flat virtual screen's width in metres (2.5 m away)\n");
+    fprintf(f, "xr_screen_width=%g\n", s.xrScreenWidth);
     fprintf(f, "# auto (the system's speaker setup), stereo (Pro Logic II matrix-encoded), 5.1 or 7.1\n");
     fprintf(f, "speakers=%s\n", speakersName(s.speakers));
+    fprintf(f, "# the sound's buffer: 0 normal (50 ms), 1 large (100 ms), 2 huge (160 ms; choppy sound on a slower PC)\n");
+    fprintf(f, "audio_buffer=%d\n", s.audioBuffer);
     fprintf(f, "skip_logos=%d\n", s.skipLogos);
     fprintf(f, "skip_cutscenes=%d\n", s.skipCutscenes);
     fprintf(f, "# disc reads at SSD speed rather than the GameCube drive's 3 MB/s (shorter loading)\n");
@@ -316,10 +363,13 @@ void save() {
     fprintf(f, "stick_curve=%s\n", stickCurveName(s.stickCurve));
     fprintf(f, "# player 2 (port 2): off, controller (the next free one) or keyboard (port 1 is then the controller alone)\n");
     fprintf(f, "player2=%s\n", player2Name(s.player2));
+    fprintf(f, "# in flight Y (the targeting computer) toggles on / off (0: shown while held)\n");
+    fprintf(f, "targeting_toggle=%d\n", s.targetingToggle);
     fprintf(f, "# gyro aiming in flight: 0 off, 1 always, 2 while the button is held, 3 the button toggles it, 4 off while held\n");
     fprintf(f, "gyro=%d\n", int(s.gyroMode));
     fprintf(f, "# the triggers' clicks (full boost / brake) on LB / RB, the triggers analog only, Z on the right stick click\n");
     fprintf(f, "bumper_clicks=%d\n", s.bumperClicks);
+    fprintf(f, "invert_y=%d\n", s.invertY);
     fprintf(f, "# SDL gamepad button name: misc3 / misc4 the Steam Deck's left / right stick touch, paddle1-4 R4 L4 R5 L5\n");
     fprintf(f, "gyro_button=%s\n", s.gyroButton.c_str());
     fprintf(f, "# percent (%d-%d): turning (left / right) and pitch (up / down)\n", kGyroSpeedMin, kGyroSpeedMax);

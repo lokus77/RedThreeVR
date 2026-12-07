@@ -577,13 +577,13 @@ static void loadFst() {
 }
 
 std::string discFileAt(u64 off) {
+    const DiscFile* in = nullptr;  // the smallest (files may overlap)
     for (auto& f : s_files)
-        if (off >= f.off && off < u64(f.off) + f.size) {
-            char b[32];
-            snprintf(b, sizeof b, "+0x%llX", (unsigned long long)(off - f.off));
-            return f.path + b;
-        }
-    return "";
+        if (off >= f.off && off < u64(f.off) + f.size && (!in || f.size < in->size)) in = &f;
+    if (!in) return "";
+    char b[32];
+    snprintf(b, sizeof b, "+0x%llX", (unsigned long long)(off - in->off));
+    return in->path + b;
 }
 
 // A movie file (Rebel Strike's .vid, the SDK's .thp): the cinematic skip tells a movie from a
@@ -1142,6 +1142,16 @@ int main(int argc, char** argv) {
             if (!gfxOn) fatal("--disc %s: %s", disc.c_str(), problem.c_str());
             discNote = "The disc image given with --disc (" + disc + ") cannot be used: " + problem;
             disc.clear();
+        } else {
+            // remembered (setting disc_path): the next start needs no --disc
+            std::error_code ec;
+            const std::filesystem::path abs = std::filesystem::absolute(std::filesystem::path(std::u8string(disc.begin(), disc.end())), ec);
+            const std::u8string a = ec ? std::u8string(disc.begin(), disc.end()) : abs.u8string();
+            const std::string full(a.begin(), a.end());
+            if (settings::get().discPath != full) {
+                settings::get().discPath = full;
+                settings::save();
+            }
         }
     } else if (const std::string saved = settings::get().discPath; !saved.empty()) {
         if (const std::string problem = discProblem(saved); problem.empty()) {

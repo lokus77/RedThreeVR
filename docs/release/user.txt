@@ -1,0 +1,6 @@
+﻿Red Three VR keeps everything of yours here: settings, controls, the memory card (saves\), save states,
+logs and the shader cache. To update, unzip the new version and copy this folder into it.
+
+Red Three VR guarda aquí todo lo tuyo: ajustes, controles, la tarjeta de memoria (saves\), estados
+guardados, logs y la caché de shaders. Para actualizar, descomprime la versión nueva y copia en ella esta
+carpeta.

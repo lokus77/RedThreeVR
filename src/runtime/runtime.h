@@ -158,6 +158,7 @@ std::string gxFifoState(); // hw/gx_fifo.cpp: the GP FIFO, its breakpoint and th
 u32 viXfbLines();          // lines the VI scans out (304 for letterboxed cinematics, 450 in game)
 void setAudioSpeed(double speed, bool mute);  // hw.cpp: AI (audio) clock speed-up, output muted
 void setDvdBoost(double boost);               // hw.cpp: disc reads that much faster
+bool stickPitches(int port);                  // hle_game.cpp: a port's stick pitches a craft now (Invert Y)
 bool cinematicSkip();                         // hle_game.cpp: a cinematic is being skipped
 float cinematicHoldProgress();                // hle_game.cpp: 0-1 while B is held to skip one (0: not held)
 extern u16 g_injectButtons;                   // input.cpp: pressed on port 1 for the game (the cinematic skip)

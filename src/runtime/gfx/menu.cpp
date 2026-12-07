@@ -12,6 +12,7 @@
 // The look: a holo-display over a starfield - a chamfered navy panel with glowing gold edges,
 // corner brackets and scanlines, Star Wars crawl gold for titles, the radar's amber for
 // highlights, Bahnschrift (Windows' DIN-style face) for type.
+#include "gfx/xr.h"
 #include "gx_bridge.h"
 
 #include <unordered_map>
@@ -43,6 +44,8 @@
 #include <future>
 #include <mutex>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "../hotkeys.h"
@@ -130,14 +133,44 @@ void applyStyle() {
 }
 
 // text with letter spacing (tracking) and an optional glow, at a size in pixels
+// The menu's language (setting language): English as written here, or its Spanish from
+// menu_es.inc (a text it has no entry for stays English)
+const char* loc(const char* en) {
+    if (!en || settings::get().language != 1) return en;
+    static const std::unordered_map<std::string_view, const char*> es = [] {
+        static const std::pair<const char*, const char*> table[] = {
+#include "gfx/menu_es.inc"
+        };
+        std::unordered_map<std::string_view, const char*> m;
+        for (const auto& [k, v] : table) m.emplace(k, v);
+        return m;
+    }();
+    const auto it = es.find(en);
+    return it != es.end() ? it->second : en;
+}
+std::string loc(const std::string& en) { return loc(en.c_str()); }
+
+// the bytes of the UTF-8 character starting at s (the Spanish menu's accents)
+int utf8Len(const char* s) {
+    const unsigned char c = static_cast<unsigned char>(*s);
+    const int n = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 1;
+    for (int i = 1; i < n; i++)
+        if (!s[i]) return i;
+    return n;
+}
+
 void drawText(ImDrawList* dl, ImFont* font, float px, ImVec2 at, ImU32 col, const char* text, float tracking = 0.f,
               ImU32 glow = 0) {
     if (!font) font = ImGui::GetFont();
+    text = loc(text);
     auto pass = [&](ImVec2 p, ImU32 c) {
-        for (const char* s = text; *s; s++) {
-            const char buf[2] = {*s, 0};
+        for (const char* s = text; *s;) {
+            const int n = utf8Len(s);
+            char buf[5] = {};
+            memcpy(buf, s, size_t(n));
             dl->AddText(font, px, p, c, buf);
             p.x += font->CalcTextSizeA(px, FLT_MAX, 0.f, buf).x + tracking;
+            s += n;
         }
     };
     if (glow) {
@@ -151,7 +184,9 @@ void drawText(ImDrawList* dl, ImFont* font, float px, ImVec2 at, ImU32 col, cons
 }
 float textWidth(ImFont* font, float px, const char* text, float tracking = 0.f) {
     if (!font) font = ImGui::GetFont();
-    const size_t n = strlen(text);
+    text = loc(text);
+    size_t n = 0;
+    for (const char* s = text; *s; s += utf8Len(s)) n++;
     return font->CalcTextSizeA(px, FLT_MAX, 0.f, text).x + tracking * float(n > 0 ? n - 1 : 0);
 }
 
@@ -221,8 +256,9 @@ bool padTest() {
     return on;
 }
 
-enum Section { Display, Gameplay, Audio, Controls, Cheats, Achievements, Mods, SectionCount };
-const char* const kSectionNames[SectionCount] = {"DISPLAY", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "ACHIEVEMENTS", "MODS"};
+// (Red Three VR: a VR page after the others)
+enum Section { Display, Gameplay, Audio, Controls, Cheats, Achievements, Mods, Vr, SectionCount };
+const char* const kSectionNames[SectionCount] = {"DISPLAY", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "ACHIEVEMENTS", "MODS", "VR"};
 int s_section = 0;
 int s_rowSel[SectionCount] = {};    // each page's selected row
 int s_rowCount[SectionCount] = {};  // the rows each page had when it was last drawn
@@ -596,8 +632,8 @@ void bodyFont(float px) { ImGui::SetWindowFontScale(px / kFontPx); }
 
 // literalHelp: a description that already names the right game (discProblem's), kept as is
 bool rowBegin(const char* text, const char* help, bool literalHelp = false) {
-    text = gameText(text);
-    if (!literalHelp) help = gameText(help);
+    text = gameText(loc(text));
+    if (!literalHelp) help = gameText(loc(help));
     const int idx = s_row++;
     int& selRow = s_rowSel[s_section];
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -613,7 +649,7 @@ bool rowBegin(const char* text, const char* help, bool literalHelp = false) {
         dl->AddRectFilled(a, ImVec2(a.x + 4.f * s_ui, b.y), kAmber);
         // (copied: some pages build their descriptions on the fly)
         static std::string helpText;
-        helpText = help ? help : "";
+        helpText = help ? loc(help) : "";
         s_help = help ? helpText.c_str() : nullptr;
         if (s_scrollToSel) {
             s_scrollToSel = false;
@@ -667,7 +703,7 @@ bool onOff(const char* id, bool& v, bool sel) {
     } else {
         valueFrame(dl, p, b, sel, hot);
     }
-    const char* text = v ? "ON" : "OFF";
+    const char* text = loc(v ? "ON" : "OFF");
     const ImVec2 ts = ImGui::CalcTextSize(text);
     dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f),
                 v ? IM_COL32(255, 245, 220, 255) : kDim, text);
@@ -688,6 +724,7 @@ bool toggleRow(const char* text, bool& v, const char* help = nullptr) {
 // a value with arrows either side: the mouse clicks one half, the controller presses left/right.
 // Returns the step clicked (-1 / +1, 0 none).
 int selector(const char* id, const char* text, bool canPrev, bool canNext, bool sel) {
+    text = loc(text);
     const float w = 380.f * s_ui, h = ImGui::GetFrameHeight();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::PushID(id);
@@ -965,7 +1002,7 @@ bool buttonRow(const char* text, const char* caption, const char* help, ImU32 ca
     ImGui::PopID();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     valueFrame(dl, p, ImVec2(p.x + w, p.y + h), sel, hot);
-    caption = gameText(caption);
+    caption = gameText(loc(caption));
     const ImVec2 ts = ImGui::CalcTextSize(caption);
     dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f),
                 sel ? kGold : captionCol, caption);
@@ -974,7 +1011,7 @@ bool buttonRow(const char* text, const char* caption, const char* help, ImU32 ca
 
 // a gold heading with a rule after it
 void heading(const char* text) {
-    text = gameText(text);
+    text = gameText(loc(text));
     ImGui::Dummy(ImVec2(0, 4.f * s_ui));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -1011,7 +1048,7 @@ bool confirmRow(const char* text, const char* caption, const char* again, bool& 
 // (the game disc's page and the browser come further down)
 bool discReady();
 void discPageOpen();
-void pageDisc();
+void pageDisc(settings::Settings& s);
 bool discPageShown();
 bool discBrowserShown();
 std::string discRowText();
@@ -1123,13 +1160,26 @@ void updatePoll() {
     }
 }
 
+// the menu's language (also on the disc page: a first start, before there is a disc)
+void languageRow(settings::Settings& s) {
+    const bool sel = rowBegin("Language", "The language of this menu (the launcher and the in-game menu). The game's "
+                                          "own language: Game language.");
+    static const char* const names[] = {"English", "Español"};
+    const int cur = std::clamp(s.language, 0, 1);
+    const int next = choiceStep(cur, 2, selector("Language", names[cur], cur > 0, cur < 1, sel), sel);
+    if (next != cur) {
+        s.language = next;
+        s_changed = true;
+    }
+}
+
 void pageDisplay(settings::Settings& s) {
     if (discBrowserShown()) {
         pageBrowse(s);
         return;
     }
     if (discPageShown()) {
-        pageDisc();
+        pageDisc(s);
         return;
     }
     updateSection();
@@ -1164,20 +1214,24 @@ void pageDisplay(settings::Settings& s) {
                              : "Your Rogue Leader disc image: where it is, or choose another (from the next start).",
                   discReady() ? kText : kAmber))
         discPageOpen();
+    languageRow(s);
+    {
+        const bool sel = rowBegin("Game language", "The game's texts, menus and subtitles. Both languages are on the "
+                                                   "USA disc; the voices are English (no disc has them in Spanish). "
+                                                   "From the next start.");
+        static const char* const names[] = {"English", "Español"};
+        const int cur = std::clamp(s.gameLanguage, 0, 1);
+        const int next = choiceStep(cur, 2, selector("Game language", names[cur], cur > 0, cur < 1, sel), sel);
+        if (next != cur) {
+            s.gameLanguage = next;
+            s_changed = true;
+        }
+    }
     if (toggleRow("Show launcher at start", s.launcher,
                   s_launcher ? "Off: from the next start Red Two goes straight into the game. The launcher comes back "
                                "with this switch in the in-game menu (F1 or the controller's Back)."
                              : "On: Red Two opens the launcher before the game starts. Off: straight into the game."))
         s_changed = true;
-    {
-        std::string help = std::string("At start, Red Two asks GitHub whether a newer version is out, and offers it at the top "
-                                       "of this page. Off: it never asks. This is Red Two ") +
-                           update::version() + ".";
-        if (toggleRow("Check for updates", s.checkUpdates, help.c_str())) {
-            s_changed = true;
-            if (s.checkUpdates) update::check();
-        }
-    }
     if (confirmRow("Quit to desktop", "QUIT", "PRESS AGAIN: QUIT", s_confirmQuit,
                    "Close Red Two. What the game saved to its memory card and your save states are kept; a mission in "
                    "progress is not.")) {
@@ -1236,8 +1290,7 @@ void pageDisplay(settings::Settings& s) {
     if (toggleRow("Fill menu backgrounds", s.tileMenus,
                   "Widescreen: the menus' panel backgrounds repeat into the sides of the screen."))
         s_changed = true;
-    // (Rogue Leader only: Rebel Strike has no dither hook yet, so the row would do nothing there)
-    if (game::kRogueLeaderHooks && toggleRow("Dither pattern", s.gameDither,
+    if (toggleRow("Dither pattern", s.gameDither,  // (Rebel Strike: gx_bridge.cpp ditherPattern)
                   "The game blends a dither pattern over the picture, made for the GameCube's 640x480. At higher "
                   "resolutions it shows as a grid (Hoth's sky). Off, like Dolphin's \"Disable Dithering\" code."))
         s_changed = true;
@@ -1296,6 +1349,9 @@ const char* speakersLabel(settings::Speakers sp) {
     }
 }
 
+template <typename T>
+bool valueRow(const char* text, T& v, const T* values, const char* const* labels, int n, const char* help);  // (below)
+
 void pageAudio(settings::Settings& s) {
     heading("VOLUME");
     if (percentRow("Master volume", s.volume,
@@ -1310,6 +1366,16 @@ void pageAudio(settings::Settings& s) {
                 "game's sound setting must be STEREO, not MONO).")) {
         s_changed = true;
         audio::setSpeakers(int(s.speakers));
+    }
+    {
+        static const int levels[] = {0, 1, 2};
+        static const char* const labels[] = {"NORMAL", "LARGE", "HUGE"};
+        if (valueRow("Audio buffer", s.audioBuffer, levels, labels, 3,
+                     "How much sound is kept ready ahead (50, 100 or 160 ms). If the sound crackles or cuts out, a "
+                     "larger buffer rides out the moments the PC falls behind; the sound comes a little later.")) {
+            s_changed = true;
+            audio::setBuffer(s.audioBuffer);
+        }
     }
     if (toggleRow("Sound in background", s.backgroundAudio,
                   "Keep playing sound while another window has the focus. Off: silent until you come back."))
@@ -1413,7 +1479,7 @@ bool textRow(const char* text, std::string& value, bool password, const char* he
         const bool clicked = ImGui::InvisibleButton("##textbox", ImVec2(w, h));
         ImDrawList* dl = ImGui::GetWindowDrawList();
         valueFrame(dl, p, ImVec2(p.x + w, p.y + h), sel, ImGui::IsItemHovered());
-        std::string shown = value.empty() ? std::string(sel ? "PRESS A / ENTER TO TYPE" : "-")
+        std::string shown = value.empty() ? std::string(sel ? loc("PRESS A / ENTER TO TYPE") : "-")
                                           : password ? std::string(std::min<size_t>(value.size(), 24), '*') : value;
         // a long value (a path) shows its end: "...\Rogue Leader (USA).rvz"
         const float room = w - 28.f * s_ui;
@@ -1933,7 +1999,7 @@ void drawDiscIcon(ImDrawList* dl, ImVec2 c, float r, bool ready) {
     dl->AddCircle(c, r * 0.3f, alpha(col, 160), 24, 1.5f * s_ui);
 }
 
-void pageDisc() {
+void pageDisc(settings::Settings& s) {
     discDialogPoll();
     const bool ready = discReady();
     heading("GAME DISC");
@@ -1950,7 +2016,7 @@ void pageDisc() {
         drawText(dl, s_fontBig ? s_fontBig : s_font, 30.f * s_ui, ImVec2(tx, p.y + 14.f * s_ui), ready ? kGold : kAmber,
                  title, 3.f * s_ui);
         const std::string line1 = ready ? s_discWhat
-                                  : s_discPath.empty() ? std::string(gameText("Choose your Rogue Leader disc image below."))
+                                  : s_discPath.empty() ? std::string(gameText(loc("Choose your Rogue Leader disc image below.")))
                                                        : s_discProblem;
         const float px1 = ImGui::GetFontSize() * 0.8f, px2 = ImGui::GetFontSize() * 0.7f;
         dl->AddText(ImGui::GetFont(), px1, ImVec2(tx, p.y + 56.f * s_ui), kText,
@@ -1986,11 +2052,12 @@ void pageDisc() {
     if ((!s_launcher || ready) &&
         buttonRow(s_launcher ? "Other settings" : "Back", "DONE", "Back to the rest of this page (B / Esc too)."))
         discPageClose();
+    languageRow(s);
     ImGui::Dummy(ImVec2(0, 8.f * s_ui));
     ImGui::PushStyleColor(ImGuiCol_Text, vec(kDim));
-    ImGui::TextWrapped("%s", gameText("Red Two plays from your own disc image of Star Wars: Rogue Squadron II - Rogue Leader for the "
+    ImGui::TextWrapped("%s", gameText(loc("Red Two plays from your own disc image of Star Wars: Rogue Squadron II - Rogue Leader for the "
                                       "GameCube (USA, GSWE64, revision 0): an .iso, .gcm, .ciso, .rvz or .wia file, as Dolphin uses them. "
-                                      "Choose it once; Red Two remembers where it is."));
+                                      "Choose it once; Red Two remembers where it is.")));
     ImGui::PopStyleColor();
 }
 
@@ -2334,6 +2401,11 @@ void pageControls() {
                        "zero at its edge). Raise it if the craft drifts with the stick let go.",
                        0, 50, 1))
             s_changed = true;
+        if (toggleRow("Invert Y axis in flight", st.invertY,
+                      "The game flies like a plane: stick up dives, stick down climbs. On: stick up climbs and down "
+                      "dives. Only while flying: menus and walking keep up = up. (Gyro aiming has its own Invert "
+                      "setting.)"))
+            s_changed = true;
         stickMeter(true);
     }
     heading("C-STICK");
@@ -2549,6 +2621,103 @@ void keyCap(ImDrawList* dl, ImVec2 c, const char* text, bool lit) {
 }
 
 // the tabs: across the top, LB / RB (Q / E) caps at the ends
+// one of `n` labelled values: the index of the one nearest `v` is shown; true when another was
+// chosen (v takes its value)
+template <typename T>
+bool valueRow(const char* text, T& v, const T* values, const char* const* labels, int n, const char* help) {
+    const bool sel = rowBegin(text, help);
+    int cur = 0;
+    for (int i = 1; i < n; i++)
+        if (std::abs(double(values[i]) - double(v)) < std::abs(double(values[cur]) - double(v))) cur = i;
+    const int next = choiceStep(cur, n, selector(text, labels[cur], cur > 0, cur < n - 1, sel), sel);
+    if (next == cur) return false;
+    v = values[next];
+    return true;
+}
+
+// VR (--xr; gfx/xr.cpp): the headset's refresh rate, stereo 3D, the HUD, the view and the screen
+void pageVr(settings::Settings& s) {
+    bool vr = false;  // (applied to the running session: xr::applySettings)
+    heading("HEADSET");
+    if (toggleRow("Play in VR", s.vr,
+                  "On: Red Two starts in your VR headset (OpenXR: Virtual Desktop, Quest Link, SteamVR), as with --xr. "
+                  "Off: on the monitor (--xr still starts in VR). From the next start."))
+        s_changed = true;
+    {
+        static const int rates[] = {0, 72, 80, 90, 120};
+        static const char* const labels[] = {"HEADSET'S OWN", "72 HZ", "80 HZ", "90 HZ", "120 HZ"};
+        if (valueRow("Refresh rate", s.xrRefreshRate, rates, labels, 5,
+                     "The headset's refresh rate, asked of the OpenXR runtime (Virtual Desktop, Quest Link, SteamVR). "
+                     "The game itself keeps its own frame rate (Display: 60 FPS); the headset fills the frames in "
+                     "between, turned with your head. Applies at once in the headset."))
+            s_changed = vr = true;
+    }
+    {
+        static const int lines[] = {0, -1, 1728, 2016, 2240, 2400, 2560, 2720, 2880, 3040, 3200};
+        static const char* const labels[] = {"AS DISPLAY", "HEADSET'S OWN", "LOW (1728)", "MEDIUM (2016)", "2240",
+                                             "HIGH (2400)", "2560", "2720", "ULTRA (2880)", "3040", "GODLIKE (3200)"};
+        if (valueRow("Resolution", s.xrResolution, lines, labels, 11,
+                     "What the game renders at in the headset, in lines per eye (in flight; the virtual screen in the "
+                     "menus). Low to Godlike follow Virtual Desktop's levels for Quest 3 and Pico 4. Headset's own: "
+                     "what the OpenXR runtime asks for. As display: the Display page's internal resolution. Higher is "
+                     "sharper and asks more of the graphics card. Applies at once."))
+            s_changed = s_display = true;
+    }
+    if (toggleRow("Stereo 3D in flight", s.xrStereo,
+                  "On: in flight the world is around you in 3D, seen through your own eyes. Off: the game on a flat "
+                  "virtual screen all the time. From the next start."))
+        s_changed = true;
+    heading("FLIGHT");
+    {
+        static const float dist[] = {5.f, 10.f, 20.f, 40.f};
+        static const char* const labels[] = {"NEAR", "MEDIUM", "FAR", "VERY FAR"};
+        if (valueRow("HUD distance", s.xrHudDistance, dist, labels, 4,
+                     "How far ahead the HUD (reticle, radar, counters) floats, fixed to the game's view. Nearer: "
+                     "bigger and easier to read; farther: easier to focus with the world behind it."))
+            s_changed = vr = true;
+    }
+    {
+        static const int ranges[] = {3, 4, 5, 6, 8};
+        static const char* const labels[] = {"3X", "4X", "5X", "6X", "8X"};
+        if (valueRow("View range", s.xrViewRange, ranges, labels, 5,
+                     "How far round the game's own view the world is drawn: the headset shows far more than the "
+                     "game's camera. More: no ground missing under you or to the sides; less: fewer distant "
+                     "buildings appearing late."))
+            s_changed = true;
+    }
+    if (buttonRow("Reset camera zoom", "RESET",
+                  "Puts the camera back where the game has it: undoes the zoom set with the right grip and the "
+                  "right thumbstick up / down in flight."))
+        xr::resetCameraZoom(), s_changed = true;
+    if (toggleRow("Invert Y axis in flight", s.invertY,  // (also on the Controls page)
+                  "The game flies like a plane: stick up dives, stick down climbs. On: stick up climbs and down "
+                  "dives. Only while flying: menus and walking keep up = up. (Gyro aiming has its own Invert "
+                  "setting.)"))
+        s_changed = true;
+    if (toggleRow("Targeting computer toggles", s.targetingToggle,
+                  "On: Y turns the targeting computer on, the next Y off. Off: it shows while Y is held, as on the "
+                  "GameCube."))
+        s_changed = true;
+    heading("VIRTUAL SCREEN");
+    {
+        static const float widths[] = {2.4f, 3.2f, 4.2f, 5.4f};
+        static const char* const labels[] = {"SMALL", "MEDIUM", "LARGE", "HUGE"};
+        if (valueRow("Screen size", s.xrScreenWidth, widths, labels, 4,
+                     "The flat screen the menus, the hangar and the cinematics show on, 2.5 m away: Medium is about "
+                     "65 degrees across."))
+            s_changed = vr = true;
+    }
+    {
+        static const float depths[] = {0.f, 1.f, 2.f, 3.f, 4.f};
+        static const char* const labels[] = {"OFF", "LOW", "MEDIUM", "HIGH", "VERY HIGH"};
+        if (valueRow("Screen depth", s.xrScreenDepth, depths, labels, 5,
+                     "The 3D depth of the screen in the hangar and cinematics (also: hold the right grip and move "
+                     "the right thumbstick left / right there)."))
+            s_changed = vr = true;
+    }
+    if (vr) xr::applySettings();
+}
+
 void tabBar() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float avail = ImGui::GetContentRegionAvail().x;
@@ -2570,11 +2739,12 @@ void tabBar() {
         if (on) dl->AddRectFilled(ImVec2(a.x + 14.f * s_ui, b.y - 4.f * s_ui), ImVec2(b.x - 14.f * s_ui, b.y), kAmber);
         // (smaller where a name does not fit: seven tabs on a narrow screen)
         float px = 22.f * s_ui, tr = 4.f * s_ui;
-        const float fit = tw - 16.f * s_ui, full = textWidth(s_font, px, kSectionNames[i], tr);
+        const char* name = loc(kSectionNames[i]);
+        const float fit = tw - 16.f * s_ui, full = textWidth(s_font, px, name, tr);
         if (full > fit) px *= fit / full, tr *= fit / full;
-        const float w = textWidth(s_font, px, kSectionNames[i], tr);
+        const float w = textWidth(s_font, px, name, tr);
         drawText(dl, s_font, px, ImVec2(a.x + (tw - w) * 0.5f, a.y + h * 0.5f - px * 0.55f),
-                 on ? kGold : (hot ? kText : kDim), kSectionNames[i], tr, on ? alpha(kAmber, 40) : 0);
+                 on ? kGold : (hot ? kText : kDim), name, tr, on ? alpha(kAmber, 40) : 0);
     }
     const float cy = p.y + h * 0.5f;
     keyCap(dl, ImVec2(p.x + capW * 0.5f, cy), s_usingPad ? padName("LB", "L1") : "Q",
@@ -2648,20 +2818,20 @@ bool drawMenu(settings::Settings& s, float t) {
     }();
     drawText(bg, s_fontBig, titlePx, ImVec2(a.x + pad, titleY), kGold, appTitle.c_str(), 10.f * s_ui, alpha(kAmber, 50));
     drawText(bg, s_font, 18.f * s_ui, ImVec2(a.x + pad + 2.f, titleY + titlePx * 1.02f), kHolo,
-             s_launcher ? kSeries "  //  PRE-FLIGHT CHECK" : kSeries "  //  FLIGHT SYSTEMS CONFIGURATION",
+             loc(s_launcher ? kSeries "  //  PRE-FLIGHT CHECK" : kSeries "  //  FLIGHT SYSTEMS CONFIGURATION"),
              3.f * s_ui);
     const float blink = 0.5f + 0.5f * std::sin(t * 3.f);
     const ImVec2 lamp(b.x - pad - 8.f * s_ui, titleY + titlePx * 0.45f);
     bg->AddCircleFilled(lamp, 6.f * s_ui, alpha(kAmber, int(120 + 135 * blink)));
     bg->AddCircle(lamp, 11.f * s_ui, alpha(kAmber, 90), 24, 1.f);
-    const char* status = s_launcher ? "AWAITING LAUNCH" : "SYSTEMS ONLINE";
+    const char* status = loc(s_launcher ? "AWAITING LAUNCH" : "SYSTEMS ONLINE");
     const float statusPx = 17.f * s_ui;
     drawText(bg, s_font, statusPx, ImVec2(lamp.x - 22.f * s_ui - textWidth(s_font, statusPx, status, 2.f * s_ui), lamp.y - 9.f * s_ui),
              kDim, status, 2.f * s_ui);
     {
         const update::Status us = update::status();
         const bool news = us.phase == update::Phase::Available || us.phase == update::Phase::Ready;
-        const std::string ver = news ? "UPDATE " + us.latest + " AVAILABLE" : std::string("VERSION ") + update::version();
+        const std::string ver = news ? loc("UPDATE ") + us.latest + loc(" AVAILABLE") : std::string(loc("VERSION ")) + update::version() + " By LoKuS";
         const float vpx = 14.f * s_ui;
         drawText(bg, s_font, vpx, ImVec2(lamp.x - 22.f * s_ui - textWidth(s_font, vpx, ver.c_str(), 2.f * s_ui), lamp.y + 12.f * s_ui),
                  news ? kAmber : alpha(kDim, 150), ver.c_str(), 2.f * s_ui);
@@ -2674,14 +2844,14 @@ bool drawMenu(settings::Settings& s, float t) {
     bg->AddLine(ImVec2(a.x + pad, helpY - 12.f * s_ui), ImVec2(b.x - pad, helpY - 12.f * s_ui), alpha(kGold, 50), 1.f);
     // (a PlayStation controller's buttons by their names: cross, circle, square, L1 / R1, ...)
     const std::string accept = padName("A", "CROSS"), back = padName("B", "CIRCLE"), clear = padName("X", "SQUARE");
-    std::string hint = s_usingPad ? std::string(padName("LB / RB", "L1 / R1")) + "  TABS      D-PAD / STICK  MOVE, CHANGE      " + accept + "  SELECT"
-                                  : "Q / E  TABS      ARROWS  MOVE, CHANGE      ENTER  SELECT";
-    if (s_section == Controls) hint += s_usingPad ? "      " + clear + "  CLEAR" : "      DEL  CLEAR";
-    if (s_launcher) hint += s_usingPad ? std::string("      ") + padStartName() + "  LAUNCH" : "";
-    else hint += s_usingPad ? "      " + back + " / " + padBackName() + "  CLOSE" : "      ESC / F1  CLOSE";
+    std::string hint = s_usingPad ? std::string(padName("LB / RB", "L1 / R1")) + loc("  TABS      D-PAD / STICK  MOVE, CHANGE      ") + accept + loc("  SELECT")
+                                  : loc("Q / E  TABS      ARROWS  MOVE, CHANGE      ENTER  SELECT");
+    if (s_section == Controls) hint += s_usingPad ? "      " + clear + loc("  CLEAR") : loc("      DEL  CLEAR");
+    if (s_launcher) hint += s_usingPad ? std::string("      ") + padStartName() + loc("  LAUNCH") : "";
+    else hint += s_usingPad ? "      " + back + " / " + padBackName() + loc("  CLOSE") : loc("      ESC / F1  CLOSE");
     if (s_browsing && s_section == s_browseSection)
-        hint = s_usingPad ? "D-PAD / STICK  MOVE      " + accept + "  OPEN, SELECT      " + clear + "  PARENT FOLDER      " + back + "  BACK"
-                          : "ARROWS  MOVE      ENTER  OPEN, SELECT      BACKSPACE  PARENT FOLDER      ESC  BACK";
+        hint = s_usingPad ? loc("D-PAD / STICK  MOVE      ") + accept + loc("  OPEN, SELECT      ") + clear + loc("  PARENT FOLDER      ") + back + loc("  BACK")
+                          : loc("ARROWS  MOVE      ENTER  OPEN, SELECT      BACKSPACE  PARENT FOLDER      ESC  BACK");
     drawText(bg, s_font, 16.f * s_ui, ImVec2(a.x + pad, footY), kDim, hint.c_str(), 2.f * s_ui);
 
     // the interactive part: an invisible window over the panel body
@@ -2714,6 +2884,7 @@ bool drawMenu(settings::Settings& s, float t) {
         case Cheats: pageCheats(s); break;
         case Achievements: pageAchievements(s); break;
         case Mods: pageMods(s); break;
+        case Vr: pageVr(s); break;
         }
         ImGui::Dummy(ImVec2(0, 8.f * s_ui));
         if (!s_browseLeft) {  // (left the folder browser mid-page: keep the MODS row to return to)
@@ -3157,12 +3328,18 @@ float windowRenderScale() {
 
 void applyRenderScale() {
     const settings::Settings& s = settings::get();
-    const float scale = s.resolution == settings::Resolution::Window ? windowRenderScale() : settings::resolutionScale(s.resolution);
+    float scale = s.resolution == settings::Resolution::Window ? windowRenderScale() : settings::resolutionScale(s.resolution);
+    // in VR the VR page's resolution (lines per eye over the game's 480), unless it says "as display"
+    const bool vr = xr::enabled() && s.xrResolution != 0;
+    if (vr) {
+        const int lines = s.xrResolution < 0 ? xr::recommendedEyeHeight() : s.xrResolution;
+        if (lines > 0) scale = float(std::clamp(lines, 480, 4096)) / 480.f;
+    }
     static float applied = -1.f;
     if (scale == applied) return;
     applied = scale;
     VISetFrameBufferScale(scale);
-    logf("gfx", "render scale %g (%s)", scale, settings::resolutionName(s.resolution));
+    logf("gfx", "render scale %g (%s)", scale, vr ? "the VR page's resolution" : settings::resolutionName(s.resolution));
 }
 
 void applyDisplaySettings() {
@@ -3192,7 +3369,7 @@ void drawShaderProgress(u32 done, u32 total, u64 texDone, u64 texTotal, u64 texB
     dl->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 0, 0, 255));
     const float cx = disp.x * 0.5f, cy = disp.y * 0.5f;
     const bool textures = texTotal != 0;
-    const char* title = textures ? "PREPARING SHADERS AND TEXTURES" : "PREPARING SHADERS";
+    const char* title = loc(textures ? "PREPARING SHADERS AND TEXTURES" : "PREPARING SHADERS");
     const float tpx = 38.f * ui, track = 5.f * ui;
     const float top = textures ? cy - 120.f * ui : cy - 80.f * ui;
     drawText(dl, s_fontBig, tpx, ImVec2(cx - textWidth(s_fontBig, tpx, title, track) * 0.5f, top), kGold, title, track);
@@ -3225,6 +3402,8 @@ void drawShaderProgress(u32 done, u32 total, u64 texDone, u64 texTotal, u64 texB
 }
 
 void menuDraw() {
+    // VR: the headset shows the window's picture, which has no system cursor: ImGui draws one
+    if (ImGui::GetCurrentContext()) ImGui::GetIO().MouseDrawCursor = xr::active();
     // widescreen: the game's cameras take the aspect the frame is rendered at (so they also cull
     // for it); 4:3 restores the original
     applyDisplayAspect();  // match window: a resize may cross the 21:9 limit
@@ -3378,7 +3557,7 @@ void menuDraw() {
         }
     }
     if (const float hold = cinematicHoldProgress(); hold > 0.f) {  // B held in a cutscene (hle_game.cpp)
-        const char* text = "HOLD B TO SKIP";
+        const char* text = loc("HOLD B TO SKIP");
         const float px = 22.f * ui;
         const float tw = textWidth(s_font, px, text, 6.f * ui);
         const ImVec2 at(io.DisplaySize.x - tw - 40.f * ui, io.DisplaySize.y - px - 46.f * ui);
@@ -3388,7 +3567,7 @@ void menuDraw() {
         fg->AddRectFilled(ImVec2(at.x, y), ImVec2(at.x + tw * hold, y + 3.f * ui), kAmber);
     }
     if (cinematicSkip()) {
-        const char* text = "SKIPPING";
+        const char* text = loc("SKIPPING");
         const float px = 34.f * ui;
         const float tw = textWidth(s_font, px, text, 8.f * ui);
         const ImVec2 c(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);

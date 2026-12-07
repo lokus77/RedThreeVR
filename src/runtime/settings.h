@@ -47,7 +47,44 @@ struct Settings {
     // into the game. On until the player turns it off; --launcher / R2_LAUNCHER=1 show it anyway.
     bool launcher = true;
     // At start, ask GitHub whether a newer release is out (update.cpp); the menu offers it.
-    bool checkUpdates = true;
+    bool checkUpdates = false;
+    // The menu's language (the launcher and the in-game menu): 0 English, 1 Spanish (gfx/menu_es.inc)
+    int language = 0;
+    // The game's language (texts and subtitles): 0 the game's own choice (English), 1 Spanish, which is on
+    // the USA disc too (hle_SetLanguage); no disc has Spanish voices. From the next start.
+    int gameLanguage = 0;
+    // VR stereo 3D (--xr, gfx/xr.cpp; also set in the headset: hold the right grip and move
+    // the right thumbstick): game units per metre of head movement (more: stronger depth, a
+    // smaller-looking world), and how far ahead of the game's camera the eyes sit, in metres.
+    float xrWorldScale = 1.f;
+    float xrCameraForward = 0.f;
+    // The 3D screen (not flying: the hangar, cinematics): how far apart the eyes are, times
+    // the real distance between them (1: true to the scene; more: stronger).
+    float xrScreenDepth = 2.f;
+    // In flight: the HUD (and the radar's window) on a plane this far ahead of the game's camera,
+    // in game units: fixed to the game's view, the reticle over the aim point.
+    float xrHudDistance = 10.f;
+    // The headset's refresh rate asked of the OpenXR runtime (XR_FB_display_refresh_rate; Quest
+    // through Virtual Desktop, Quest Link, SteamVR may offer it): 0 = the runtime's own, else 72,
+    // 80, 90 or 120 Hz. The game still runs at its own rate (fps); the runtime fills the headset's
+    // frames in between from the last one, turned with the head.
+    int xrRefreshRate = 0;
+    // VR: what the game renders at while in the headset (each eye in flight, the virtual screen
+    // otherwise), in lines per eye: 0 = the Display page's internal resolution, -1 = what the
+    // headset's OpenXR runtime recommends, else 1728..3200 (Virtual Desktop's Quest 3 / Pico 4
+    // levels, low to godlike)
+    int xrResolution = 0;
+    // VR: start in the headset (OpenXR) as --xr does; --no-xr starts on the monitor anyway
+    bool vr = false;
+    // Stereo 3D in flight (off: the game on a flat virtual screen all the time); from the next start
+    bool xrStereo = true;
+    // In flight: how far round the game's camera the game draws the world (times its own view):
+    // the headset sees more than the game's 40 degrees. More: no ground missing under the craft
+    // when looking down or to the sides; less: fewer far buildings appearing late.
+    int xrViewRange = 5;
+    // The flat virtual screen (menus, hangar, cinematics; and everything with stereo 3D off):
+    // its width in metres, 2.5 m away
+    float xrScreenWidth = 3.2f;
     // The game disc image chosen in the launcher (its disc page): used at every start unless
     // --disc gives another; empty or unusable: found next to the program, else asked for.
     std::string discPath;
@@ -97,6 +134,9 @@ struct Settings {
     int volume = 100;            // master volume, 0..100 (output gain (volume/100)^2)
     bool backgroundAudio = true;  // keep playing while the window is in the background
     Speakers speakers = Speakers::Auto;
+    // the sound's cushion (audio.cpp): 0 normal (50 ms), 1 large (100 ms), 2 huge (160 ms); more
+    // rides out a slower PC's late frames without crackling, a little later behind the picture
+    int audioBuffer = 0;
     // game
     bool skipLogos = false;      // boot straight past the legal screen, intro and logos
     bool skipCutscenes = false;  // B (or Start) skips the opening crawl and in-game cutscenes
@@ -137,6 +177,9 @@ struct Settings {
     bool bumperClicks = false;
     int stickSensitivity = 100;  // 25..200
     StickCurve stickCurve = StickCurve::Smooth;
+    // In flight, Y (the targeting computer) toggles: a press turns it on, the next off. Off: it
+    // shows while Y is held, as on the GameCube.
+    bool targetingToggle = true;
     // Gyro aiming (gyro.cpp): turning and tilting the controller (the Steam Deck itself, a
     // DualSense, a Switch Pro Controller) steers the craft in flight, on top of the stick. The
     // button is an SDL gamepad button name (misc3 is the Deck's left stick touch; "touch" a finger
@@ -146,6 +189,7 @@ struct Settings {
     std::string gyroButton = "misc3";
     int gyroSpeedX = 100, gyroSpeedY = 100;
     bool gyroInvertY = false;
+    bool invertY = false;  // in flight: stick up climbs (as Red Two's issue #59)
     // save states (savestate.cpp): the slot the hotkeys use, and the hotkeys (hotkeys.cpp), each a
     // combination held together: controller buttons by SDL name, keys by SDL key name, " + "
     // between them; empty = none

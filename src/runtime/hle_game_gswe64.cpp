@@ -99,6 +99,7 @@ constexpr double kSkipStep = 8.0 / 60.0;
 constexpr int kSkipHz = 600;
 static bool s_skip = false;
 bool cinematicSkip() { return s_skip; }
+bool stickPitches(int) { return gyro::flying(); }  // (Invert Y, input.cpp)
 float cinematicHoldProgress() { return 0.f; }  // (B skips at once here)
 void hleFrame() {}  // (the skip runs in hle_GameFrameDelta)
 

@@ -5,11 +5,14 @@
 #include "runtime.h"
 #include "savestate.h"
 #include "settings.h"
+#include "gfx/xr.h"
+#include "gyro.h"
 #include "hle_perf.h"
 #include "hw/gx_fifo.h"
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -57,6 +60,28 @@ static void hangarFrame();
 // +0x12 is clear; Aurora then moves each 2D piece clearly on one side, and each off-centre
 // camera (the figure's, the radar's), to that edge (AuroraSetHudAnchoring). Not in letterboxed
 // cinematics or while one is skipped.
+static std::atomic<bool> s_flight{false};  // in play: the HUD's panels are up (below)
+
+// Invert Y (settings invert_y, input.cpp): whether a port's stick pitches a craft. The game keeps
+// each player's controls at 0x7F843BCC (0x530 each, updated by 0x7F4179D4): pad axes are negated
+// where +0x208 is set (stick X, stick Y, C-stick X, C-stick Y, L, R), which it does for stick Y
+// in a craft (up dives) and not on foot (up walks forward). +0x3A0 is the stick smoothing's decay
+// for the last time step, exp(-k dt): 0.02 at 60 fps, some 0.2 at 144 and 0.996 while the game is
+// paused (its clock all but stands still), when the stick moves the pause menu's choice.
+static std::atomic<bool> s_stickPitches[4];
+bool stickPitches(int port) { return s_stickPitches[port & 3].load(std::memory_order_relaxed); }
+
+static void stickFrame(bool play) {
+    static const bool log = envFlag("R2_PAD_LOG");
+    for (u32 i = 0; i < 4; i++) {
+        const u32 ctl = 0x7F843BCCu + 0x530u * i;
+        const bool mapped = play && vmMapped(ctl + 0x20C) && vmMapped(ctl + 0x3A0);
+        const bool on = mapped && rd32(ctl + 0x20C) != 0 && std::bit_cast<float>(rd32(ctl + 0x3A0)) < 0.9f;
+        if (s_stickPitches[i].exchange(on, std::memory_order_relaxed) != on && log)
+            logf("pad", "port %u: the stick %s", i, on ? "pitches a craft" : "does not pitch a craft");
+    }
+}
+
 static void hudEdgesFrame() {
     constexpr u32 kHudPanels = 0x7F863F50u;
     const auto& s = settings::get();
@@ -64,8 +89,16 @@ static void hudEdgesFrame() {
     // (bss in the game's virtual memory: not mapped at boot, and the retrace must not take the
     // game's page fault)
     const bool panels = vmMapped(kHudPanels) && rd8(kHudPanels + 0x10) != 0 && rd8(kHudPanels + 0x12) == 0;
-    gfx::setHudAnchoring(s.hudEdges && settings::aspectValue(s.aspect) != 4.f / 3.f && panels && !s_skip &&
-                         !(lines > 0 && lines < 400));
+    const bool play = panels && !s_skip && lines >= 400;  // (0: blanked between screens)
+    gfx::setHudAnchoring(s.hudEdges && settings::aspectValue(s.aspect) != 4.f / 3.f && play && !xr::stereo());
+    // VR: stereo 3D around the player only in play (a few frames of it: the panels flicker on
+    // between screens); menus, cutscenes and the pause screen stay on the virtual screen
+    static int playFrames = 0;
+    playFrames = play ? playFrames + 1 : 0;
+    s_flight = playFrames > 5;
+    gyro::setFlight(s_flight);
+    xr::setFlight(s_flight);
+    stickFrame(s_flight);
 }
 
 
@@ -243,6 +276,31 @@ void hle_TileCellNext(Ctx& c) {
         static int logged = 0;
         if (logged++ < 3)
             logf("wide", "map cell (%d, %d) outside the %dx%d map (%08X) passed over", col, row, w, h, map);
+    }
+}
+
+// The span table itself: the map's set-up (0x7F35CCE4) sizes it (view +0xCC rows of 4 bytes, at
+// +0xD0) for the game's own field of view and far distance, and the rasteriser (0x7F35D950) writes
+// a row for every map row the view's outline crosses without looking at that size. The headset's
+// culling volume (hle_CullingVolume below: 5 times as wide) crosses many more: in Defenders of
+// Ralltiir (an 8x7 map of big tiles) the rows ran over what follows in the same block and, some
+// seconds into the mission, over the heap (FATAL, guest read of 9B579004, lr 7F35E1A8). The tables
+// now lie in the memory past the console's 24 MB (runtime.h, kMem1Ext), which this game never
+// has: kSpanRows rows for each view. The map object is at r13 - 0x6B0C (+0x14 u16 layers, +0xA4
+// u8 viewports), its views (0x254 bytes each) at r13 - 0x6B10.
+static void roomForSpans() {
+    constexpr u32 kR13 = 0x800A88A0u, kViewBytes = 0x254u, kSpanRows = 0x8000u, kMaxViews = 16u;
+    constexpr u32 kSpans = 0x80000000u + kMem1Mapped - kMaxViews * kSpanRows * 4u;
+    const u32 map = rd32(kR13 - 0x6B0Cu), views = rd32(kR13 - 0x6B10u);
+    if (!map || !views) return;
+    const u32 n = std::min(u32(rd8(map + 0xA4)) * u32(rd16(map + 0x14)), kMaxViews);
+    for (u32 i = 0; i < n; i++) {
+        const u32 view = views + i * kViewBytes, at = kSpans + i * kSpanRows * 4u;
+        if (rd32(view + 0xD0) == at) continue;
+        static int logged = 0;
+        if (logged++ < 4) logf("wide", "map view %u: its table of %u rows moved to one of %u", i, rd32(view + 0xCC), kSpanRows);
+        wr32(view + 0xD0, at);
+        wr32(view + 0xCC, kSpanRows);
     }
 }
 
@@ -704,6 +762,22 @@ void hle_ViewportAspect(Ctx& c) {
 // flyover, Defenders of Ralltiir's opening and the AT-AT lasso). For that camera the volume is
 // built with its vertical tangent (+0x70) opened by as much, and put back after; the projection
 // keeps the game's (Aurora opens it).
+// SetLanguage (r3 = the language, r4 = which: 0 the texts, 1 the subtitles, 2 the voices; at boot
+// and when a save's options are loaded). The USA disc has every language's texts and menus (its
+// staticGame/sp and text pool are the European disc's) but never asks for them: setting
+// game_language puts Spanish (3) in place of the texts' and the subtitles' (7: off, stays). The
+// voices exist only in English and French on any disc.
+void hle_SetLanguage(Ctx& c) {
+    constexpr u32 kSpanish = 3, kOff = 7;
+    const u32 asked = c.r[3], which = c.r[4];
+    if (settings::get().gameLanguage == 1 && (which == 0 || (which == 1 && asked != kOff))) {
+        c.r[3] = kSpanish;
+    }
+    logf("lang", "SetLanguage %u for %s%s", asked, which == 0 ? "texts" : which == 1 ? "subtitles" : which == 2 ? "voices" : "?",
+         c.r[3] != asked ? " -> Spanish" : "");
+    f_7F20FAA4_orig(c);
+}
+
 void hle_CullingVolume(Ctx& c) {
     const u32 camera = c.r[3];
     if (static const bool diag = envFlag("R2_WIDE_DIAG"); diag) {
@@ -720,10 +794,37 @@ void hle_CullingVolume(Ctx& c) {
             logf("wdiag", "CV lr %08X cam %08X aspect %.4f tanX %.4f tanY %.4f (x/y %.4f) vi %u", c.lr, camera, a, tx, ty, tx / ty, viXfbLines());
         }
     }
+    roomForSpans();
     double open = 1.0;
     float aspect;
     const u32 bits = rd32(camera + 0x90);
     memcpy(&aspect, &bits, 4);
+    // VR stereo 3D in play: the headset sees far more than the game's view (a wider field, and
+    // the head turns): the scene camera's volume opens xr_view_range times both ways (its
+    // tangents, put back after; the projection stays the game's). Not the small square
+    // render-to-texture cameras. R2_XR_CULL_MARGIN for tests.
+    if (s_flight && xr::stereo() && xr::active() && aspect > 1.2f && aspect < 4.f) {
+        static const char* env = getenv("R2_XR_CULL_MARGIN");
+        const float margin = std::clamp(env ? float(atof(env)) : float(settings::get().xrViewRange), 1.f, 12.f);
+        const u32 savedX = rd32(camera + 0x6C), savedY = rd32(camera + 0x70);
+        float tan[2];
+        memcpy(&tan[0], &savedX, 4);
+        memcpy(&tan[1], &savedY, 4);
+        if (tan[0] > 0.01f && tan[1] > 0.01f && tan[0] < 10.f && tan[1] < 10.f) {
+            static int n = 0;
+            if (n++ < 4) logf("xr", "camera %08X: tangents %.3f x %.3f (aspect %.3f), culling opened %gx", camera, tan[0], tan[1], aspect, margin);
+            tan[0] *= margin;
+            tan[1] *= margin;
+            u32 w[2];
+            memcpy(w, tan, 8);
+            wr32(camera + 0x6C, w[0]);
+            wr32(camera + 0x70, w[1]);
+            f_7F3AA824_orig(c);
+            wr32(camera + 0x6C, savedX);
+            wr32(camera + 0x70, savedY);
+            return;
+        }
+    }
     const u32 lines = pictureLines(aspect);
     const double display = s_displayAspect.load(std::memory_order_relaxed);
     static const bool noFill = getenv("R2_NO_LETTERBOX_FILL") && atoi(getenv("R2_NO_LETTERBOX_FILL"));

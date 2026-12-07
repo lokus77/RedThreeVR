@@ -1,0 +1,39 @@
+﻿Red Three VR 0.1.0 - Star Wars: Rogue Squadron III - Rebel Strike, recompilado para PC, en realidad virtual
+Por LoKuS. Basado en Red Three 0.3.1: https://github.com/TypingTurtle/red_three
+
+NECESITAS TU PROPIA IMAGEN DE DISCO de la versión USA (GLRE64) en .iso, .gcm, .ciso, .rvz o .wia.
+Esta descarga lleva el código del juego en forma recompilada, pero ninguno de sus datos.
+
+Requisitos
+  Windows 10 u 11 de 64 bits, un procesador con AVX2 y una tarjeta gráfica con Direct3D 12.
+  Para VR: un visor con OpenXR activo antes de arrancar (Virtual Desktop, Quest Link o SteamVR).
+
+Empezar
+  1. Descomprime donde quieras y ejecuta red_three.exe. Si no encuentra el disco, el launcher lo pide
+     (un GLRE64.rvz junto a red_three.exe se encuentra solo).
+  2. VR: pestaña VR del launcher > Jugar en VR; después ciérralo y vuelve a arrancar.
+     En el monitor: ejecuta "red_three.exe --no-xr".
+  3. La primera vez, el juego dice que la tarjeta de memoria contiene datos dañados, porque es
+     nueva: elige "Formatear".
+  4. Castellano: pestaña DISPLAY (PANTALLA) > Language (los menús de Red Three) y Game language (textos y
+     subtítulos; ya están en el disco USA). Las voces son en inglés.
+
+Controles VR
+  A, B, X, Y: los botones de GameCube de la misma letra. Mantener B 1 segundo: saltar cinemática
+  Gatillos: L y R (frenar y acelerar; a pie, R agacha)
+  Stick izquierdo: dirigir / caminar    Stick derecho: C-stick
+  Grip derecho: Z                       Botón de menú: Start
+  Grip izquierdo + stick izquierdo: órdenes a tu escuadrón (cruceta)
+  Grip derecho + stick derecho arriba / abajo: acercar o alejar la cámara en vuelo
+  Grip derecho + stick derecho izquierda / derecha: profundidad 3D
+  Clic del stick izquierdo: menú de Red Three
+
+Ajustes útiles
+  VR > Resolución: lo que se dibuja por ojo, de Baja (1728) a Godlike (3200). Más alta: más nítida y más
+  trabajo para la tarjeta gráfica.
+  VR > Invertir eje Y en vuelo: stick arriba sube. A pie y en los menús no cambia nada.
+  AUDIO > Búfer de audio: uno más grande si el sonido se entrecorta.
+
+Sin probar en VR: la pantalla partida de dos jugadores, y no todas las misiones y naves.
+
+Todo lo tuyo se queda en user\ (portable). Incluye el runtime de Visual C++: no hay que instalar nada.
