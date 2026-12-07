@@ -2403,7 +2403,7 @@ void pageControls() {
             s_changed = true;
         if (toggleRow("Invert Y axis in flight", st.invertY,
                       "The game flies like a plane: stick up dives, stick down climbs. On: stick up climbs and down "
-                      "dives. Only while flying: menus and walking keep up = up. (Gyro aiming has its own Invert "
+                      "dives. Also aims the AT-ST's guns. Menus and walking keep up = up. (Gyro aiming has its own Invert "
                       "setting.)"))
             s_changed = true;
         stickMeter(true);
@@ -2691,7 +2691,7 @@ void pageVr(settings::Settings& s) {
         xr::resetCameraZoom(), s_changed = true;
     if (toggleRow("Invert Y axis in flight", s.invertY,  // (also on the Controls page)
                   "The game flies like a plane: stick up dives, stick down climbs. On: stick up climbs and down "
-                  "dives. Only while flying: menus and walking keep up = up. (Gyro aiming has its own Invert "
+                  "dives. Also aims the AT-ST's guns. Menus and walking keep up = up. (Gyro aiming has its own Invert "
                   "setting.)"))
         s_changed = true;
     if (toggleRow("Targeting computer toggles", s.targetingToggle,

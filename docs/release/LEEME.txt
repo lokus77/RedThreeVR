@@ -1,4 +1,4 @@
-﻿Red Three VR 0.1.0 - Star Wars: Rogue Squadron III - Rebel Strike, recompilado para PC, en realidad virtual
+﻿Red Three VR 0.1.1 - Star Wars: Rogue Squadron III - Rebel Strike, recompilado para PC, en realidad virtual
 Por LoKuS. Basado en Red Three 0.3.1: https://github.com/TypingTurtle/red_three
 
 NECESITAS TU PROPIA IMAGEN DE DISCO de la versión USA (GLRE64) en .iso, .gcm, .ciso, .rvz o .wia.

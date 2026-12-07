@@ -189,7 +189,7 @@ struct Settings {
     std::string gyroButton = "misc3";
     int gyroSpeedX = 100, gyroSpeedY = 100;
     bool gyroInvertY = false;
-    bool invertY = false;  // in flight: stick up climbs (as Red Two's issue #59)
+    bool invertY = false;  // in flight and in the AT-ST: stick up climbs / aims up (as Red Two's issue #59)
     // save states (savestate.cpp): the slot the hotkeys use, and the hotkeys (hotkeys.cpp), each a
     // combination held together: controller buttons by SDL name, keys by SDL key name, " + "
     // between them; empty = none

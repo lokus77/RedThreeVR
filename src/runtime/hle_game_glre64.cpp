@@ -65,7 +65,9 @@ static std::atomic<bool> s_flight{false};  // in play: the HUD's panels are up (
 // Invert Y (settings invert_y, input.cpp): whether a port's stick pitches a craft. The game keeps
 // each player's controls at 0x7F843BCC (0x530 each, updated by 0x7F4179D4): pad axes are negated
 // where +0x208 is set (stick X, stick Y, C-stick X, C-stick Y, L, R), which it does for stick Y
-// in a craft (up dives) and not on foot (up walks forward). +0x3A0 is the stick smoothing's decay
+// in a craft (up dives) and not on foot (up walks forward). The AT-ST's stick aims its guns (up
+// aims down, as a plane's) with that flag clear, but it has the C-stick Y one (+0x214), which is
+// clear on foot. +0x3A0 is the stick smoothing's decay
 // for the last time step, exp(-k dt): 0.02 at 60 fps, some 0.2 at 144 and 0.996 while the game is
 // paused (its clock all but stands still), when the stick moves the pause menu's choice.
 static std::atomic<bool> s_stickPitches[4];
@@ -76,9 +78,12 @@ static void stickFrame(bool play) {
     for (u32 i = 0; i < 4; i++) {
         const u32 ctl = 0x7F843BCCu + 0x530u * i;
         const bool mapped = play && vmMapped(ctl + 0x20C) && vmMapped(ctl + 0x3A0);
-        const bool on = mapped && rd32(ctl + 0x20C) != 0 && std::bit_cast<float>(rd32(ctl + 0x3A0)) < 0.9f;
+        const bool on = mapped && (rd32(ctl + 0x20C) != 0 || rd32(ctl + 0x214) != 0) &&
+                        std::bit_cast<float>(rd32(ctl + 0x3A0)) < 0.9f;
         if (s_stickPitches[i].exchange(on, std::memory_order_relaxed) != on && log)
-            logf("pad", "port %u: the stick %s", i, on ? "pitches a craft" : "does not pitch a craft");
+            logf("pad", "port %u: the stick %s (axes negated: %u %u %u %u)", i, on ? "pitches a craft" : "does not pitch a craft",
+                 mapped ? rd32(ctl + 0x208) : 9, mapped ? rd32(ctl + 0x20C) : 9, mapped ? rd32(ctl + 0x210) : 9,
+                 mapped ? rd32(ctl + 0x214) : 9);
     }
 }
 

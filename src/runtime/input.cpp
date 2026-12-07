@@ -737,7 +737,7 @@ void poll() {
             if (auto& e = st[i]; e.err == PAD_ERR_NONE) {
                 mainStickToGame(float(e.stickX) / 127.f, float(e.stickY) / 127.f, e.stickX, e.stickY);
                 // Invert Y (settings invert_y): the game dives with the stick up, like a plane's;
-                // flipped only while it pitches a craft, so menus and walking keep up = up / forward
+                // flipped only while it pitches a craft or aims the AT-ST, so menus and walking keep up = up / forward
                 if (settings::get().invertY && stickPitches(i)) e.stickY = s8(std::clamp(-int(e.stickY), -127, 127));
                 cStickToGame(float(e.substickX) / 127.f, float(e.substickY) / 127.f, e.substickX, e.substickY);
                 curvePort(e, i);
