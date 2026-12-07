@@ -6,7 +6,7 @@ Versión PCVR del recomp de **Star Wars: Rogue Squadron III – Rebel Strike** (
 
 Basado en la versión 0.3.1 de Red Three: https://github.com/TypingTurtle/red_three
 
-**No se incluyen datos del juego**: necesitas tu propia imagen de disco de la versión estadounidense
+**No se incluyen datos del juego**: necesitas tu propia imagen de disco GAMECUBE de la versión estadounidense
 (`GLRE64`), en `.iso`, `.gcm`, `.ciso`, `.rvz` o `.wia`, tanto para las descargas como para tu propia
 compilación. 
 
