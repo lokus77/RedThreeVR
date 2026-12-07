@@ -93,13 +93,11 @@ El código C++ generado a partir de tu disco queda en `build/`: no lo subas ni l
 ## Jugar
 
 - **Menú**: F1, o Back en un mando, abre los mismos ajustes que el launcher.
-- **Mandos**: Xbox, PlayStation y casi todos los demás. En un mando de Xbox los botones coinciden por
-  letra. Se pueden reasignar en la página Controles.
+- **Mandos**: Controlador Quest/Pico4. compatible con Gamepad Xbox, PlayStation,etc. Se pueden reasignar en la página Controles.
 - **Teclado**: WASD o flechas para volar, Espacio = A, Shift izquierdo = B, E = X, Q = Y, R = Z,
   1 / 2 = L / R, Enter = Start, TFGH = cruceta, IJKL = C-stick.
 - **Teclas**: F11 pantalla completa, F5 guardar estado, F8 cargar estado, F6 / F7 cambiar de ranura.
-- **Patrón de tramado** (PANTALLA): el original de GameCube, que a alta resolución se ve como una
-  rejilla en el cielo. Desactivado de serie.
+- **Patrón de tramado** (PANTALLA): el original de GameCube, que a alta resolución se ve como una rejilla en el cielo. Desactivado de serie.
 - **Trucos**: todas las contraseñas del juego como interruptores, en la pestaña Trucos.
 - **Tus ficheros**: ajustes, tarjeta de memoria, estados guardados, logs y caché de shaders están en
   `user`, junto a `red_three.exe`. Para actualizar, descomprime la versión nueva y copia en ella esa
