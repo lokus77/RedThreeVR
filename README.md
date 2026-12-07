@@ -9,6 +9,8 @@ Based on Red Three 0.3.1: https://github.com/TypingTurtle/red_three
 **No game data is included**: you need your own disc image of the USA version (`GLRE64`), as `.iso`,
 `.gcm`, `.ciso`, `.rvz` or `.wia`, both for the downloads and to build it yourself. No other disc is
 needed, not even to play in Spanish.
+ 
+ Usa version has multi lang text. You can download Gamecube rom Here: https://romsfun.com/download/star-wars-rogue-squadron-iii-rebel-strike-27769
 
 **Download**: the Windows zip is on the [Releases](../../releases) page. Unzip it anywhere and run
 `red_three.exe`; if it can't find the disc, the launcher asks for it (a `GLRE64.rvz` next to
@@ -57,15 +59,8 @@ The VR tab:
 
 ### Known problems in VR
 
-- The pause menu's background is a still picture that follows your head.
 - Two-player split screen has not been tested in VR, and not every mission and craft has been either.
 - Red Three's own problems are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
-
-## Spanish
-
-Spanish texts and subtitles are already on the USA disc: DISPLAY > Game language > Español. Voices
-stay in English: no release of the game has Spanish ones. The **Language** setting, separate, puts
-Red Three's own launcher and menus in Spanish.
 
 ## Building (Windows)
 
@@ -90,8 +85,7 @@ The C++ code generated from your disc stays in `build/`: don't commit or share i
 ## Playing
 
 - **Menu**: F1, or Back on a controller, opens the same settings as the launcher.
-- **Controllers**: Xbox, PlayStation and most others. On an Xbox controller the face buttons match by
-  letter. They can be remapped on the Controls page.
+- **Controllers**: Quest/Pico4 Controller. compatible with Gamepad Xbox, PlayStation and most others. They can be remapped on the Controls page.
 - **Keyboard**: WASD or arrows fly, Space = A, Left Shift = B, E = X, Q = Y, R = Z, 1 / 2 = L / R,
   Enter = Start, TFGH = D-pad, IJKL = C-stick.
 - **Keys**: F11 fullscreen, F5 save state, F8 load state, F6 / F7 change slot.
@@ -117,7 +111,6 @@ here, not to Red Three's or Red Two's authors.
   [its README](docs/RED_THREE_README.md#borrowed-fixes).
 - [Red Two](https://github.com/gminustwo/red_two), by gminustwo and contributors: the recompiler,
   runtime, graphics, audio, menus and launcher Red Three comes from.
-- [Red Two VR](https://github.com/lokus77/RedTwoVR), by LoKuS: the VR part and the Spanish menus.
 - [Aurora](https://github.com/encounter/aurora) does the drawing;
   [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK), by Khronos, talks to the headset.
 
