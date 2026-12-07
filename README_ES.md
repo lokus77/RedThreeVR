@@ -8,7 +8,9 @@ Basado en la versión 0.3.1 de Red Three: https://github.com/TypingTurtle/red_th
 
 **No se incluyen datos del juego**: necesitas tu propia imagen de disco de la versión estadounidense
 (`GLRE64`), en `.iso`, `.gcm`, `.ciso`, `.rvz` o `.wia`, tanto para las descargas como para tu propia
-compilación. No hace falta ningún otro disco, tampoco para jugar en castellano.
+compilación. 
+
+La versión USA incluye textos castellano. Puedes descargarla aquí https://romsfun.com/download/star-wars-rogue-squadron-iii-rebel-strike-27769
 
 **Descarga**: el zip para Windows está en la página de [Releases](../../releases). Descomprímelo
 donde quieras y ejecuta `red_three.exe`; si no encuentra el disco, el launcher lo pide (un
