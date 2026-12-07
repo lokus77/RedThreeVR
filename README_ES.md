@@ -58,7 +58,6 @@ La pestaña VR:
 
 ### Problemas conocidos en VR
 
-- El fondo del menú de pausa es una imagen fija que sigue a la cabeza.
 - La pantalla partida de dos jugadores no está probada en VR, ni tampoco todas las misiones y naves.
 - Los problemas propios de Red Three están en [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) (en inglés).
 
@@ -120,7 +119,6 @@ VR, no a los autores de Red Three o Red Two.
   [su README](docs/RED_THREE_README.md#borrowed-fixes).
 - [Red Two](https://github.com/gminustwo/red_two), de gminustwo y colaboradores: el recompilador, el
   runtime, los gráficos, el audio, los menús y el launcher de los que parte Red Three.
-- [Red Two VR](https://github.com/lokus77/RedTwoVR), de LoKuS: la parte VR y los menús en castellano.
 - [Aurora](https://github.com/encounter/aurora) se encarga del dibujado y
   [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK), de Khronos, de la conexión con el visor.
 
