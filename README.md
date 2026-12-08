@@ -4,6 +4,8 @@
 
 PCVR version of the recomp of **Star Wars: Rogue Squadron III – Rebel Strike** (GameCube), by LoKuS.
 
+![Star Wars Rebel Strike: Rogue Squadron III VR](docs/images/rebel_strike_vr.webp)
+
 Based on Red Three 0.3.1: https://github.com/TypingTurtle/red_three
 
 **No game data is included**: you need your own disc image of the USA version (`GLRE64`), as `.iso`,
