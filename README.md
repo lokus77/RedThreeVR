@@ -12,7 +12,7 @@ Based on Red Three 0.3.1: https://github.com/TypingTurtle/red_three
 `.gcm`, `.ciso`, `.rvz` or `.wia`, both for the downloads and to build it yourself. No other disc is
 needed, not even to play in Spanish.
  
- Usa version has multi lang text. You can download Gamecube copy of your rom, from  romsfun
+ Usa version has multi lang text.
 
 **Download**: the Windows zip is on the [Releases](../../releases) page. Unzip it anywhere and run
 `red_three.exe`; if it can't find the disc, the launcher asks for it (a `GLRE64.rvz` next to
